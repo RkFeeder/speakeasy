@@ -12,3 +12,4 @@ data/features/*
 !data/features/.gitkeep
 outputs/*
 !outputs/.gitkeep
+data/personal/
