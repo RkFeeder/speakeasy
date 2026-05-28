@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "speakeasy-visual-speech-core"
+version = "0.1.0"
+description = "MediaPipe mouth-motion extraction and Korean visual speech recognition baseline for SpeakEasy"
+requires-python = ">=3.10"
+dependencies = [
+  "mediapipe>=0.10.14,<0.11",
+  "opencv-python>=4.9,<5",
+  "numpy>=1.26,<3",
+  "pandas>=2.2,<3",
+  "PyYAML>=6.0,<7",
+  "tqdm>=4.66,<5",
+  "torch>=2.3,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0,<9"]
+
+[project.scripts]
+speakeasy-manifest = "speakeasy.prepare_manifest:main"
+speakeasy-extract = "speakeasy.extract_features:main"
+speakeasy-train = "speakeasy.train:main"
+speakeasy-evaluate = "speakeasy.evaluate:main"
+speakeasy-infer = "speakeasy.infer:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

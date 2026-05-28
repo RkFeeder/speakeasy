@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.DS_Store
+assets/models/*.task
+data/raw/*
+!data/raw/.gitkeep
+data/manifests/*.jsonl
+data/features/*
+!data/features/.gitkeep
+outputs/*
+!outputs/.gitkeep

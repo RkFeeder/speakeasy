@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+
+LIP_INDICES = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95, 185, 40, 39, 37, 0, 267, 269, 270, 409, 78, 191, 80, 81, 82, 13, 312, 311, 310, 415]
+LEFT_EYE_OUTER = 33
+RIGHT_EYE_OUTER = 263
+
+
+@dataclass(frozen=True)
+class FeatureOutput:
+    sequence: np.ndarray
+    sampled_frames: int
+    missing_frames: int
+
+
+class MouthSequenceExtractor:
+    def __init__(self, model_path: Path, target_fps: float = 25.0, max_missing_ratio: float = 0.25, include_velocity: bool = True):
+        import mediapipe as mp
+
+        if not model_path.exists():
+            raise FileNotFoundError(str(model_path))
+        self.mp = mp
+        self.target_fps = target_fps
+        self.max_missing_ratio = max_missing_ratio
+        self.include_velocity = include_velocity
+        options = mp.tasks.vision.FaceLandmarkerOptions(
+            base_options=mp.tasks.BaseOptions(model_asset_path=str(model_path)),
+            running_mode=mp.tasks.vision.RunningMode.VIDEO,
+            num_faces=1,
+            min_face_detection_confidence=0.5,
+            min_face_presence_confidence=0.5,
+            min_tracking_confidence=0.5,
+        )
+        self.landmarker = mp.tasks.vision.FaceLandmarker.create_from_options(options)
+
+    def __enter__(self) -> "MouthSequenceExtractor":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.landmarker.close()
+
+    def _feature(self, landmarks: object) -> np.ndarray:
+        points = np.asarray([[point.x, point.y, point.z] for point in landmarks], dtype=np.float32)
+        left = points[LEFT_EYE_OUTER, :2]
+        right = points[RIGHT_EYE_OUTER, :2]
+        centre = (left + right) / 2.0
+        direction = right - left
+        scale = float(np.linalg.norm(direction))
+        if scale <= 1e-7:
+            raise ValueError("invalid face geometry")
+        angle = -np.arctan2(direction[1], direction[0])
+        rotation = np.asarray([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]], dtype=np.float32)
+        lips = points[LIP_INDICES].copy()
+        lips[:, :2] = ((lips[:, :2] - centre) @ rotation.T) / scale
+        lips[:, 2] = lips[:, 2] / scale
+        return lips.reshape(-1)
+
+    def _interpolate(self, items: list[np.ndarray | None]) -> FeatureOutput:
+        total = len(items)
+        missing = sum(item is None for item in items)
+        if total == 0 or missing == total or missing / total > self.max_missing_ratio:
+            raise ValueError("insufficient detected face frames")
+        width = len(next(item for item in items if item is not None))
+        sequence = np.full((total, width), np.nan, dtype=np.float32)
+        for index, item in enumerate(items):
+            if item is not None:
+                sequence[index] = item
+        frame_index = np.arange(total)
+        for column in range(width):
+            valid = ~np.isnan(sequence[:, column])
+            sequence[:, column] = np.interp(frame_index, frame_index[valid], sequence[valid, column])
+        if self.include_velocity:
+            velocity = np.diff(sequence, axis=0, prepend=sequence[:1])
+            sequence = np.concatenate([sequence, velocity], axis=-1)
+        return FeatureOutput(sequence=sequence.astype(np.float32), sampled_frames=total, missing_frames=missing)
+
+    def extract(self, video_path: Path, start_time: float, end_time: float) -> FeatureOutput:
+        if end_time <= start_time:
+            raise ValueError("invalid interval")
+        capture = cv2.VideoCapture(str(video_path))
+        if not capture.isOpened():
+            raise OSError(str(video_path))
+        items: list[np.ndarray | None] = []
+        try:
+            for timestamp in np.arange(start_time, end_time, 1.0 / self.target_fps):
+                capture.set(cv2.CAP_PROP_POS_MSEC, timestamp * 1000.0)
+                ok, frame = capture.read()
+                if not ok:
+                    items.append(None)
+                    continue
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
+                output = self.landmarker.detect_for_video(image, int(timestamp * 1000.0))
+                items.append(self._feature(output.face_landmarks[0]) if output.face_landmarks else None)
+        finally:
+            capture.release()
+        return self._interpolate(items)
