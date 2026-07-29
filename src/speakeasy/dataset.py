@@ -15,7 +15,11 @@ class FeatureDataset(Dataset):
     def __init__(self, manifest_path: Path, vocabulary: Vocabulary):
         self.records = read_jsonl(manifest_path)
         self.vocabulary = vocabulary
-        self.records = [record for record in self.records if len(vocabulary.encode(record["transcript"])) <= int(record["num_frames"])]
+        self.records = [
+            record
+            for record in self.records
+            if vocabulary.ctc_required_frames(record["transcript"]) <= int(record["num_frames"])
+        ]
 
     def __len__(self) -> int:
         return len(self.records)

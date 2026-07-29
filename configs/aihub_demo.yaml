@@ -1,0 +1,20 @@
+model:
+  checkpoint_path: outputs/aihub_219_tl10_jamo_appearance_mixed/best.pt
+  vocabulary_path: outputs/aihub_219_tl10_jamo_appearance_mixed/vocabulary.json
+
+features:
+  landmarker_path: assets/models/face_landmarker.task
+  target_fps: 25.0
+  max_missing_ratio: 0.25
+
+rejection:
+  trim_energy_threshold: 0.0025
+  trim_padding_frames: 3
+  min_active_frames: 5
+  min_trimmed_frames: 8
+  min_peak_energy: 0.006
+  max_video_seconds: 12.0
+  min_token_probability: 0.30
+  max_blank_ratio: 0.98
+  quality_good_probability: 0.75
+  quality_fair_probability: 0.50

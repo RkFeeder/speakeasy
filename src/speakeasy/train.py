@@ -56,7 +56,8 @@ def main() -> None:
     training = config["training"]
     seed_everything(int(config["seed"]))
     args.output.mkdir(parents=True, exist_ok=True)
-    vocabulary = Vocabulary.from_manifest(args.manifests / "train_features.jsonl")
+    tokenization = str(config.get("text", {}).get("tokenization", "character"))
+    vocabulary = Vocabulary.from_manifest(args.manifests / "train_features.jsonl", tokenization=tokenization)
     vocabulary.save(args.output / "vocabulary.json")
     train_data = FeatureDataset(args.manifests / "train_features.jsonl", vocabulary)
     valid_data = FeatureDataset(args.manifests / "valid_features.jsonl", vocabulary)
@@ -64,7 +65,25 @@ def main() -> None:
         raise ValueError("training manifest has no valid samples")
     input_dim = int(train_data[0]["sequence"].shape[-1])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device_name = torch.cuda.get_device_name(0) if device.type == "cuda" else "CPU"
+    print(
+        json.dumps(
+            {
+                "device": str(device),
+                "device_name": device_name,
+                "train_samples": len(train_data),
+                "valid_samples": len(valid_data),
+                "vocabulary_size": len(vocabulary),
+                "tokenization": vocabulary.tokenization,
+                "input_dim": input_dim,
+            },
+            ensure_ascii=False,
+        )
+    )
     model = VisualSpeechCTC(input_dim, len(vocabulary), int(training["hidden_size"]), int(training["num_layers"]), float(training["dropout"])).to(device)
+    if "blank_bias" in training:
+        with torch.no_grad():
+            model.projection[-1].bias[vocabulary.blank_id] = float(training["blank_bias"])
     optimizer = AdamW(model.parameters(), lr=float(training["learning_rate"]), weight_decay=float(training["weight_decay"]))
     criterion = nn.CTCLoss(blank=vocabulary.blank_id, zero_infinity=True)
     train_loader = DataLoader(train_data, batch_size=int(training["batch_size"]), shuffle=True, num_workers=int(training["num_workers"]), collate_fn=collate_batch)

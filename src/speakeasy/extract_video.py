@@ -17,11 +17,26 @@ def video_duration(video_path: Path) -> float:
     try:
         frames = float(capture.get(cv2.CAP_PROP_FRAME_COUNT))
         fps = float(capture.get(cv2.CAP_PROP_FPS))
+        if np.isfinite(frames) and frames > 0 and np.isfinite(fps) and 0 < fps <= 240:
+            return frames / fps
+        fallback_fps = fps if np.isfinite(fps) and 0 < fps <= 240 else 30.0
+        decoded_frames = 0
+        last_timestamp_ms = 0.0
+        while True:
+            ok, _ = capture.read()
+            if not ok:
+                break
+            decoded_frames += 1
+            timestamp_ms = float(capture.get(cv2.CAP_PROP_POS_MSEC))
+            if np.isfinite(timestamp_ms) and timestamp_ms >= last_timestamp_ms:
+                last_timestamp_ms = timestamp_ms
     finally:
         capture.release()
-    if frames <= 0 or fps <= 0:
+    if decoded_frames <= 0:
         raise ValueError("unable to determine video duration")
-    return frames / fps
+    timestamp_duration = last_timestamp_ms / 1000.0 + 1.0 / fallback_fps
+    frame_duration = decoded_frames / fallback_fps
+    return max(timestamp_duration, frame_duration)
 
 
 def main() -> None:
@@ -34,9 +49,10 @@ def main() -> None:
     parser.add_argument("--target-fps", type=float, default=25.0)
     parser.add_argument("--max-missing-ratio", type=float, default=0.25)
     parser.add_argument("--no-velocity", action="store_true")
+    parser.add_argument("--appearance", action="store_true", help="Add normalized mouth-crop DCT features")
     args = parser.parse_args()
     end = args.end if args.end is not None else video_duration(args.video)
-    with MouthSequenceExtractor(args.model_path, args.target_fps, args.max_missing_ratio, not args.no_velocity) as extractor:
+    with MouthSequenceExtractor(args.model_path, args.target_fps, args.max_missing_ratio, not args.no_velocity, args.appearance) as extractor:
         result = extractor.extract(args.video, args.start, end)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(args.output, sequence=result.sequence)
