@@ -14,6 +14,15 @@ try:
 except ImportError as error:  # pragma: no cover
     raise SystemExit("Gradio is not installed. Run: python -m pip install gradio") from error
 
+try:
+    import imageio_ffmpeg  # noqa: F401
+except ImportError as error:  # pragma: no cover
+    raise SystemExit(
+        "Webcam preview support is missing for this Python interpreter. "
+        "Run: .\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt\n"
+        "Then launch: .\\.venv\\Scripts\\python.exe demo\\app.py"
+    ) from error
+
 from speakeasy.demo_classifier import (
     TemplateDemoClassifier,
     extract_video_sequence,
