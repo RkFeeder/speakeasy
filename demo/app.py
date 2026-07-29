@@ -252,7 +252,7 @@ with gr.Blocks(title="SpeakEasy", css=CSS, theme=gr.themes.Base()) as demo:
             video = gr.Video(
                 label="웹캠 녹화 또는 영상 업로드",
                 sources=["webcam", "upload"],
-                format="mp4",
+                format=None,
                 height=360,
             )
         with gr.Column(scale=5, elem_classes="result-panel"):

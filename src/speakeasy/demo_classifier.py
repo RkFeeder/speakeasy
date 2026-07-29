@@ -210,9 +210,11 @@ class TemplateDemoClassifier:
 
 
 def extract_video_sequence(video_path: Path, config: DemoConfig, start_time: float = 0.0, end_time: float | None = None) -> np.ndarray:
-    if end_time is None:
-        end_time = _video_duration(video_path)
     with MouthSequenceExtractor(config.landmarker_path, config.target_fps, config.max_missing_ratio, config.include_velocity) as extractor:
+        if start_time == 0.0 and end_time is None:
+            return extractor.extract_contiguous(video_path).sequence
+        if end_time is None:
+            end_time = _video_duration(video_path)
         return extractor.extract(video_path, start_time, end_time).sequence
 
 

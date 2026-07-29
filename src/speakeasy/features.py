@@ -156,3 +156,49 @@ class MouthSequenceExtractor:
         finally:
             capture.release()
         return self._interpolate(items)
+
+    def extract_contiguous(self, video_path: Path) -> FeatureOutput:
+        """Extract a complete clip without seeking, including browser-recorded WebM."""
+        capture = cv2.VideoCapture(str(video_path))
+        if not capture.isOpened():
+            raise OSError(str(video_path))
+        source_fps = float(capture.get(cv2.CAP_PROP_FPS))
+        if not np.isfinite(source_fps) or source_fps <= 0.0 or source_fps > 240.0:
+            source_fps = 30.0
+        source_interval_ms = 1000.0 / source_fps
+        target_interval_ms = 1000.0 / self.target_fps
+        next_sample_ms = 0.0
+        last_media_timestamp_ms = -source_interval_ms
+        last_detector_timestamp_ms = -1
+        frame_index = 0
+        items: list[np.ndarray | None] = []
+        try:
+            while True:
+                ok, frame = capture.read()
+                if not ok:
+                    break
+                raw_timestamp_ms = float(capture.get(cv2.CAP_PROP_POS_MSEC))
+                fallback_timestamp_ms = frame_index * source_interval_ms
+                frame_index += 1
+                if (
+                    not np.isfinite(raw_timestamp_ms)
+                    or raw_timestamp_ms < 0.0
+                    or raw_timestamp_ms <= last_media_timestamp_ms
+                ):
+                    timestamp_ms = max(fallback_timestamp_ms, last_media_timestamp_ms + source_interval_ms)
+                else:
+                    timestamp_ms = raw_timestamp_ms
+                last_media_timestamp_ms = timestamp_ms
+                if timestamp_ms + 0.5 < next_sample_ms:
+                    continue
+                while next_sample_ms <= timestamp_ms:
+                    next_sample_ms += target_interval_ms
+                detector_timestamp_ms = max(last_detector_timestamp_ms + 1, int(round(timestamp_ms)))
+                last_detector_timestamp_ms = detector_timestamp_ms
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb)
+                output = self.landmarker.detect_for_video(image, detector_timestamp_ms)
+                items.append(self._feature(output.face_landmarks[0], frame) if output.face_landmarks else None)
+        finally:
+            capture.release()
+        return self._interpolate(items)

@@ -137,7 +137,7 @@ class AIHubSentenceRecognizer:
             include_velocity=include_velocity,
             include_appearance=include_appearance,
         ) as extractor:
-            sequence = extractor.extract(video_path, 0.0, duration).sequence
+            sequence = extractor.extract_contiguous(video_path).sequence
         return self.predict_sequence(sequence)
 
     def predict_sequence(self, sequence: np.ndarray) -> SentencePrediction:
