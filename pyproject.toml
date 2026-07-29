@@ -19,7 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0,<9"]
-demo = ["gradio>=4.44,<6"]
+demo = ["gradio>=4.44,<6", "imageio-ffmpeg>=0.6,<1"]
 
 [project.scripts]
 speakeasy-manifest = "speakeasy.prepare_manifest:main"

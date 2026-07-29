@@ -18,6 +18,7 @@ from speakeasy.demo_classifier import (
     TemplateDemoClassifier,
     extract_video_sequence,
     load_demo_config,
+    make_browser_playable_video,
     validate_demo_assets,
 )
 from speakeasy.sentence_recognizer import (
@@ -213,8 +214,33 @@ def analyze(mode: str, video_path: str | None) -> tuple[str, str, str, str]:
         return "준비 오류", _result_html(message=f"시연 준비를 확인해 주세요: {error}"), "-", "-"
 
 
-def reset() -> tuple[None, str, str, str, str]:
-    return None, "대기 중", _result_html(), "-", "-"
+def prepare_video(video_path: str | None):
+    if not video_path:
+        raise gr.Error("영상을 녹화하거나 업로드해 주세요.")
+    try:
+        playable_path = make_browser_playable_video(Path(video_path))
+    except Exception as error:
+        raise gr.Error(f"영상 준비에 실패했습니다: {error}") from error
+    return (
+        gr.update(visible=False),
+        gr.update(value=str(playable_path), visible=True),
+        str(playable_path),
+        "영상 준비 완료",
+        gr.update(interactive=True),
+    )
+
+
+def reset():
+    return (
+        gr.update(value=None, visible=True),
+        gr.update(value=None, visible=False),
+        None,
+        "대기 중",
+        _result_html(),
+        "-",
+        "-",
+        gr.update(interactive=False),
+    )
 
 
 header = """
@@ -249,12 +275,20 @@ with gr.Blocks(title="SpeakEasy", css=CSS, theme=gr.themes.Base()) as demo:
     with gr.Row(elem_classes="workspace"):
         with gr.Column(scale=6, elem_classes="video-panel"):
             gr.HTML('<div class="panel-kicker">01 · 무음 영상</div>')
-            video = gr.Video(
+            recorder = gr.Video(
                 label="웹캠 녹화 또는 영상 업로드",
                 sources=["webcam", "upload"],
                 format=None,
                 height=360,
             )
+            preview = gr.Video(
+                label="분석할 영상",
+                format=None,
+                height=360,
+                interactive=False,
+                visible=False,
+            )
+            analysis_video = gr.State(None)
         with gr.Column(scale=5, elem_classes="result-panel"):
             gr.HTML('<div class="panel-kicker">02 · 분석 결과</div>')
             result = gr.HTML(_result_html())
@@ -263,14 +297,20 @@ with gr.Blocks(title="SpeakEasy", css=CSS, theme=gr.themes.Base()) as demo:
                 quality = gr.Textbox(label="일치 품질", value="-", interactive=False)
             engine = gr.Textbox(label="인식 방식", value="-", interactive=False)
             with gr.Row():
-                analyze_button = gr.Button("입 모양 분석", variant="primary")
+                analyze_button = gr.Button("입 모양 분석", variant="primary", interactive=False)
                 reset_button = gr.Button("다시 하기")
     gr.HTML(pipeline)
     gr.HTML('<div class="footer-note">일치 품질은 보정된 확률이 아니며, 실제 성능은 별도 테스트 데이터의 CER/WER로 평가해야 합니다.</div>')
 
     mode.change(_mode_status_html, inputs=mode, outputs=mode_status)
-    analyze_button.click(analyze, inputs=[mode, video], outputs=[movement_status, result, quality, engine])
-    reset_button.click(reset, outputs=[video, movement_status, result, quality, engine])
+    preparation_outputs = [recorder, preview, analysis_video, movement_status, analyze_button]
+    recorder.stop_recording(prepare_video, inputs=recorder, outputs=preparation_outputs)
+    recorder.upload(prepare_video, inputs=recorder, outputs=preparation_outputs)
+    analyze_button.click(analyze, inputs=[mode, analysis_video], outputs=[movement_status, result, quality, engine])
+    reset_button.click(
+        reset,
+        outputs=[recorder, preview, analysis_video, movement_status, result, quality, engine, analyze_button],
+    )
 
 
 if __name__ == "__main__":

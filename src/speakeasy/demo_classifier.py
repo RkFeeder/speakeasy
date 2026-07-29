@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import subprocess
 from typing import Any
 
 import numpy as np
@@ -216,6 +217,41 @@ def extract_video_sequence(video_path: Path, config: DemoConfig, start_time: flo
         if end_time is None:
             end_time = _video_duration(video_path)
         return extractor.extract(video_path, start_time, end_time).sequence
+
+
+def make_browser_playable_video(video_path: Path) -> Path:
+    if not video_path.exists():
+        raise FileNotFoundError(f"Video not found: {video_path}")
+    try:
+        import imageio_ffmpeg
+    except ImportError as error:
+        raise RuntimeError("Webcam preview support is missing. Run: python -m pip install imageio-ffmpeg") from error
+    output_path = video_path.with_name(f"{video_path.stem}_playable.mp4")
+    command = [
+        imageio_ffmpeg.get_ffmpeg_exe(),
+        "-y",
+        "-i",
+        str(video_path),
+        "-map",
+        "0:v:0",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "22",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        str(output_path),
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True, check=False)
+    if completed.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+        detail = completed.stderr.strip().splitlines()[-1] if completed.stderr.strip() else "unknown FFmpeg error"
+        raise RuntimeError(f"Could not prepare the webcam preview: {detail}")
+    return output_path
 
 
 def prepare_template(sequence: np.ndarray, config: DemoConfig) -> tuple[np.ndarray, dict[str, float | int]]:

@@ -10,6 +10,7 @@ from speakeasy.demo_classifier import (
     TemplateDemoClassifier,
     dtw_distance,
     mouth_motion_energy,
+    make_browser_playable_video,
     normalize_sequence,
     prepare_template,
     trim_inactive_frames,
@@ -101,3 +102,23 @@ def test_classifier_accepts_best_template_and_rejects_ambiguous(tmp_path: Path) 
     ambiguous = TemplateDemoClassifier(config).predict(water)
     assert not ambiguous.accepted
     assert ambiguous.message == "다시 시도해 주세요"
+
+
+def test_browser_preview_conversion_uses_h264(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "camera.webm"
+    source.write_bytes(b"webm")
+    captured: list[str] = []
+
+    def fake_run(command, **_kwargs):
+        captured.extend(command)
+        Path(command[-1]).write_bytes(b"mp4")
+        return type("Completed", (), {"returncode": 0, "stderr": ""})()
+
+    monkeypatch.setattr("imageio_ffmpeg.get_ffmpeg_exe", lambda: "ffmpeg")
+    monkeypatch.setattr("speakeasy.demo_classifier.subprocess.run", fake_run)
+
+    output = make_browser_playable_video(source)
+
+    assert output.name == "camera_playable.mp4"
+    assert "libx264" in captured
+    assert "yuv420p" in captured
