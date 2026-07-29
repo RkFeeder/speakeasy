@@ -135,6 +135,18 @@ body, .gradio-container { background: var(--canvas) !important; }
 }
 """
 
+HEAD = """
+<script>
+new MutationObserver(() => {
+  document.querySelectorAll('[data-testid="toast-body"]').forEach((toast) => {
+    if (toast.textContent?.includes('Video not playable')) {
+      toast.closest('.toast-wrap')?.remove();
+    }
+  });
+}).observe(document.documentElement, { childList: true, subtree: true });
+</script>
+"""
+
 
 def _mode_status_html(mode: str) -> str:
     if mode == AIHUB_MODE:
@@ -263,7 +275,7 @@ pipeline = """
 </div>
 """
 
-with gr.Blocks(title="SpeakEasy", css=CSS, theme=gr.themes.Base()) as demo:
+with gr.Blocks(title="SpeakEasy", css=CSS, head=HEAD, theme=gr.themes.Base()) as demo:
     gr.HTML(header)
     mode = gr.Radio(
         choices=[PERSONAL_MODE, AIHUB_MODE],
