@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0,<9"]
+demo = ["gradio>=4.44,<6"]
 
 [project.scripts]
 speakeasy-manifest = "speakeasy.prepare_manifest:main"
@@ -26,6 +27,9 @@ speakeasy-extract = "speakeasy.extract_features:main"
 speakeasy-train = "speakeasy.train:main"
 speakeasy-evaluate = "speakeasy.evaluate:main"
 speakeasy-infer = "speakeasy.infer:main"
+speakeasy-archive = "speakeasy.aihub_archive:main"
+speakeasy-resplit = "speakeasy.resplit:main"
+speakeasy-combine = "speakeasy.combine:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

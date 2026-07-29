@@ -27,7 +27,14 @@ def main() -> None:
     model = VisualSpeechCTC(checkpoint["input_dim"], checkpoint["vocab_size"], int(training["hidden_size"]), int(training["num_layers"]), float(training["dropout"])).to(device)
     model.load_state_dict(checkpoint["model"])
     model.eval()
-    with MouthSequenceExtractor(args.landmarker, target_fps=args.target_fps, include_velocity=checkpoint["input_dim"] == 240) as extractor:
+    include_appearance = int(checkpoint["input_dim"]) in {216, 336}
+    include_velocity = int(checkpoint["input_dim"]) in {240, 336}
+    with MouthSequenceExtractor(
+        args.landmarker,
+        target_fps=args.target_fps,
+        include_velocity=include_velocity,
+        include_appearance=include_appearance,
+    ) as extractor:
         sequence = extractor.extract(args.video, args.start, args.end).sequence
     inputs = torch.from_numpy(sequence).unsqueeze(0).to(device)
     lengths = torch.tensor([sequence.shape[0]], dtype=torch.long, device=device)

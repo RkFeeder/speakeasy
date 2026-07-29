@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 from .io import read_json, write_jsonl
 from .text import normalize_text
+
+
+PLACEHOLDER_PATTERN = re.compile(r"[Xx]")
 
 
 @dataclass(frozen=True)
@@ -45,42 +49,77 @@ def _safe_float(value: Any) -> float:
     return float(value)
 
 
-def records_from_annotation(
-    annotation_path: Path,
-    video_root: Path,
+def normalize_annotation_payload(payload: Any) -> dict[str, Any]:
+    """Normalize the two schemas distributed with AI Hub dataset 538."""
+    if isinstance(payload, list):
+        if len(payload) != 1 or not isinstance(payload[0], dict):
+            raise ValueError("AI Hub annotation list must contain exactly one object")
+        payload = payload[0]
+    if not isinstance(payload, dict):
+        raise ValueError("AI Hub annotation must be an object")
+
+    video_info = payload.get("video_info", payload.get("Video_info", {}))
+    video_env = payload.get("video_env", payload.get("Video_env", {}))
+    speaker_info = payload.get("speaker_info", payload.get("Speaker_info", {}))
+    sentences = payload.get("sentence_info", payload.get("Sentence_info", []))
+    return {
+        "video_info": {
+            "video_name": video_info.get("video_name", video_info.get("video_Name", "")),
+        },
+        "video_env": {
+            "angle": video_env.get("angle", video_env.get("Angle", "")),
+        },
+        "speaker_info": speaker_info,
+        "sentence_info": [
+            {
+                "id": sentence.get("id", sentence.get("ID")),
+                "topic": sentence.get("topic", ""),
+                "sentence_text": sentence.get("sentence_text", ""),
+                "start_time": sentence.get("start_time", 0.0),
+                "end_time": sentence.get("end_time", 0.0),
+            }
+            for sentence in sentences
+            if isinstance(sentence, dict)
+        ],
+    }
+
+
+def records_from_payload(
+    payload: Any,
+    video_reference: str,
+    annotation_reference: str,
+    annotation_stem: str,
     front_angle_only: bool,
     train_ratio: float,
     valid_ratio: float,
 ) -> list[SegmentRecord]:
-    annotation = read_json(annotation_path)
-    video_info = annotation.get("video_info", {})
-    video_env = annotation.get("video_env", {})
-    speaker_info = annotation.get("speaker_info", {})
+    annotation = normalize_annotation_payload(payload)
+    video_env = annotation["video_env"]
+    speaker_info = annotation["speaker_info"]
     angle = str(video_env.get("angle", ""))
     if front_angle_only and angle and not angle.startswith("A"):
         return []
-    video_name = str(video_info.get("video_name", ""))
-    video_path = _find_video(video_root, video_name)
-    if video_path is None:
-        return []
-    speaker_id = str(speaker_info.get("speaker_ID", annotation_path.stem))
+    speaker_id = str(speaker_info.get("speaker_ID", annotation_stem))
     split = _split_for_speaker(speaker_id, train_ratio, valid_ratio)
     records: list[SegmentRecord] = []
-    for sentence in annotation.get("sentence_info", []):
-        transcript = normalize_text(str(sentence.get("sentence_text", "")))
+    for sentence in annotation["sentence_info"]:
+        raw_transcript = str(sentence.get("sentence_text", ""))
+        if PLACEHOLDER_PATTERN.search(raw_transcript):
+            continue
+        transcript = normalize_text(raw_transcript)
         if not transcript:
             continue
         start = _safe_float(sentence.get("start_time", 0.0))
         end = _safe_float(sentence.get("end_time", 0.0))
         if end <= start:
             continue
-        segment_id = str(sentence.get("id", f"{start:.3f}_{end:.3f}"))
-        sample_id = f"{annotation_path.stem}_{segment_id}"
+        segment_id = str(sentence.get("id") or f"{start:.3f}_{end:.3f}")
+        sample_id = f"{annotation_stem}_{segment_id}"
         records.append(
             SegmentRecord(
                 sample_id=sample_id,
-                video_path=str(video_path),
-                annotation_path=str(annotation_path),
+                video_path=video_reference,
+                annotation_path=annotation_reference,
                 transcript=transcript,
                 start_time=start,
                 end_time=end,
@@ -91,6 +130,31 @@ def records_from_annotation(
             )
         )
     return records
+
+
+def records_from_annotation(
+    annotation_path: Path,
+    video_root: Path,
+    front_angle_only: bool,
+    train_ratio: float,
+    valid_ratio: float,
+) -> list[SegmentRecord]:
+    payload = read_json(annotation_path)
+    annotation = normalize_annotation_payload(payload)
+    video_info = annotation["video_info"]
+    video_name = str(video_info.get("video_name", ""))
+    video_path = _find_video(video_root, video_name)
+    if video_path is None:
+        return []
+    return records_from_payload(
+        payload,
+        str(video_path),
+        str(annotation_path),
+        annotation_path.stem,
+        front_angle_only,
+        train_ratio,
+        valid_ratio,
+    )
 
 
 def build_manifests(

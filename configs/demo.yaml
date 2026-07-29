@@ -1,0 +1,27 @@
+features:
+  landmarker_path: assets/models/face_landmarker.task
+  target_fps: 25.0
+  max_missing_ratio: 0.25
+  include_velocity: true
+
+thresholds:
+  trim_energy_threshold: 0.0025
+  trim_padding_frames: 3
+  min_active_frames: 5
+  min_trimmed_frames: 8
+  min_peak_energy: 0.006
+  max_distance: 6.5
+  min_second_best_ratio: 1.12
+  min_second_best_margin: 0.08
+  normalization_epsilon: 0.000001
+
+phrases:
+  - id: water
+    text: 물 주세요
+    template_dir: data/demo_templates/water
+  - id: pain
+    text: 아파요
+    template_dir: data/demo_templates/pain
+  - id: help
+    text: 도와주세요
+    template_dir: data/demo_templates/help
